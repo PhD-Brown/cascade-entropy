@@ -38,6 +38,19 @@ papier, avec leurs contrôles :
   initial à ≈ 1 (`analyse_series.plage_loi_puissance`). C'est NOTRE opérationnalisation ;
   une étendue petite signale l'absence de vraie loi de puissance.
 
+Lignes tombées : toutes les journées ou blackouts seuls (`--lignes`)
+------------------------------------------------------------------
+Carreras 2004 (p. 646) étudie « the number of line outages during a blackout ».
+Or une ligne peut tomber sans causer de délestage, si l'îlot formé garde assez
+de production ; ces journées sont même les plus nombreuses à G élevé.
+    toutes     (défaut, comportement historique) chutes de toutes les journées ;
+    blackout   chutes des journées avec délestage, zéro les autres jours. La
+               série garde sa longueur, donc ses échelles de temps.
+L'option ne touche que la série passée à R/S et au périodogramme. Les
+observables « par blackout » (Fig. 7, 8 et 9) étaient déjà restreintes aux
+journées de blackout, et le délestage ne change pas. L'article ne décrit pas le
+traitement des journées sans délestage : le zéro est notre interprétation.
+
 Le transitoire écarté est celui du run (`transitoire` de metadata.json), sauf
 si `--transitoire` le remplace. Seuls les cas complets sont analysés ; les
 autres sont signalés et sautés.
@@ -68,6 +81,7 @@ Exemples (PowerShell)
 ---------------------
     python scripts\\08_analyse_so2.py --run so2-G-scan
     python scripts\\08_analyse_so2.py --run so2-controle-mu102 --melanges 30
+    python scripts\\08_analyse_so2.py --run so2-G-scan --lignes blackout --sortie so2-G-scan-blackout
 """
 
 from __future__ import annotations
@@ -115,6 +129,8 @@ FENETRE = 300
 # Séries analysées : (clé dans le .npz, libellé).
 SERIES = (("fraction_delestee", "délestage normalisé"),
           ("n_lignes_tombees", "lignes tombées"))
+# Journées retenues pour la série des lignes tombées (option --lignes).
+CONVENTIONS_LIGNES = ("toutes", "blackout")
 # Bandes de recherche du périodogramme (jours).
 BANDE_LIGNES = (50.0, 20_000.0)
 # Valeurs publiées, tracées comme repères (Carreras et al. 2004).
@@ -277,6 +293,29 @@ def lire_cas(chemin: Path, jours_attendus: int) -> dict[str, np.ndarray] | str:
 # Analyse d'un cas
 # ===========================================================================
 
+def serie_lignes(lignes: np.ndarray, blackout: np.ndarray,
+                 convention: str = "toutes") -> np.ndarray:
+    """
+    Série quotidienne des lignes tombées selon la convention choisie.
+
+    Paramètres
+    ----------
+    lignes : nombre de lignes tombées chaque jour.
+    blackout : vrai les jours avec délestage, même longueur que `lignes`.
+    convention : "toutes" (série inchangée) ou "blackout" (zéro les jours sans
+        délestage). Aucun jour n'est retiré : les échelles de temps de R/S et du
+        périodogramme restent celles du calendrier.
+    """
+    if convention not in CONVENTIONS_LIGNES:
+        raise ValueError(f"convention inconnue : {convention!r} "
+                         f"(attendu : {', '.join(CONVENTIONS_LIGNES)}).")
+    lignes = np.asarray(lignes, dtype=float)
+    blackout = np.asarray(blackout, dtype=bool)
+    if lignes.ndim != 1 or lignes.shape != blackout.shape:
+        raise ValueError("lignes et blackout doivent être deux séries de même longueur.")
+    return lignes if convention == "toutes" else np.where(blackout, lignes, 0.0)
+
+
 def analyser_hurst(serie: np.ndarray, plages: dict, n_melanges: int,
                    rng: np.random.Generator) -> dict:
     """R/S de la série, R/S de ses mélanges et pentes sur chaque plage."""
@@ -312,17 +351,20 @@ def analyser_cas(donnees: dict, config: dict, n_noeuds: int, G: float,
     lignes_b = lignes[blackout]
     n_generateurs = int(donnees["etat_puissance_max"].size)
     plages = plages_hurst(config)
+    # Série temporelle des lignes : R/S et périodogramme seulement.
+    lignes_t = serie_lignes(lignes, blackout, args.lignes)
+    series_t = {"fraction_delestee": fraction, "n_lignes_tombees": lignes_t}
 
     hurst = {}
     for cle, _ in SERIES:
         rng = np.random.default_rng(graine_stable("SO2-analyse", args.graine,
                                                   n_noeuds, jeton_G(G), cle))
-        hurst[cle] = analyser_hurst(donnees[cle][st].astype(float), plages,
+        hurst[cle] = analyser_hurst(series_t[cle], plages,
                                     args.melanges, rng)
 
     # La bande est bornée au quart de la série : au moins quatre périodes.
     P_lignes, f_lignes = periode_dominante(
-        lignes, BANDE_LIGNES[0], min(BANDE_LIGNES[1], lignes.size / 4))
+        lignes_t, BANDE_LIGNES[0], min(BANDE_LIGNES[1], lignes_t.size / 4))
     jours_maj = np.flatnonzero(donnees["n_mises_a_niveau"][st] > 0)
     P_gen = float(np.median(np.diff(jours_maj))) if jours_maj.size >= 3 else float("nan")
     if np.count_nonzero(fraction > 0) >= 2 and np.unique(fraction[fraction > 0]).size >= 2:
@@ -641,6 +683,9 @@ def parser() -> argparse.ArgumentParser:
                    help="classes logarithmiques de la densité du délestage")
     p.add_argument("--r2-min", type=float, default=0.98,
                    help="R² minimal de la plage de loi de puissance (Table I)")
+    p.add_argument("--lignes", choices=CONVENTIONS_LIGNES, default="toutes",
+                   help="journées retenues pour la série des lignes tombées : toutes "
+                        "(défaut, historique) ou blackout (zéro les jours sans délestage)")
     p.add_argument("--sans-figures-rs", action="store_true",
                    help="ne pas tracer une figure R/S par cas")
     return p
@@ -720,7 +765,8 @@ def main(argv: list[str] | None = None) -> None:
         "config_run": config, "transitoire": transitoire,
         "parametres": {"melanges": args.melanges, "graine": args.graine,
                        "seuil_lignes": args.seuil_lignes, "classes": args.classes,
-                       "r2_min": args.r2_min, "plages_hurst": plages_hurst(config),
+                       "r2_min": args.r2_min, "lignes": args.lignes,
+                       "plages_hurst": plages_hurst(config),
                        "bande_lignes": BANDE_LIGNES},
         "cas_analyses": [nom_cas(r["n_noeuds"], r["G"]) for r in resumes],
         "cas_sautes": sautes, "sha256_entrees": empreintes,

@@ -1,0 +1,19 @@
+{
+  "date": "2026-12-27",
+  "note": "Prédictions consignées AVANT la campagne so2-p0-0005 (94 noeuds, p0 = 0,005). Ne pas modifier après le lancement.",
+  "hypothese": "La fréquence des blackouts sans avarie spontanée et celle des grands blackouts restent celles de so2-G-scan ; 72 des 93 lignes n'ont aucun générateur en aval ; les renforcements valent n ln(lambda_jour)/ln(mu) par jour.",
+  "critere_dilution": {
+    "G": 2.0,
+    "grands_par_300j": [0.76, 1.06],
+    "justification": "0,91 plus ou moins 16 % : écart à 95 % entre deux comptages de Poisson d'environ 304 grands blackouts sur 100 000 jours."
+  },
+  "cas": [
+    {"G": 0.1,  "blackouts_par_300j": 174.8, "lignes_par_blackout": 0.88, "part_grands": 0.0051, "grands_par_300j": 0.90, "livree_jours_blackout": 0.93},
+    {"G": 0.25, "blackouts_par_300j": 143.2, "lignes_par_blackout": 1.05, "part_grands": 0.0063, "grands_par_300j": 0.90, "livree_jours_blackout": 1.00},
+    {"G": 0.5,  "blackouts_par_300j": 108.6, "lignes_par_blackout": 1.36, "part_grands": 0.0083, "grands_par_300j": 0.90, "livree_jours_blackout": 1.02},
+    {"G": 0.75, "blackouts_par_300j": 95.6,  "lignes_par_blackout": 1.53, "part_grands": 0.0094, "grands_par_300j": 0.90, "livree_jours_blackout": 0.99},
+    {"G": 1.0,  "blackouts_par_300j": 92.5,  "lignes_par_blackout": 1.57, "part_grands": 0.0097, "grands_par_300j": 0.90, "livree_jours_blackout": 0.97},
+    {"G": 1.5,  "blackouts_par_300j": 92.0,  "lignes_par_blackout": 1.58, "part_grands": 0.0099, "grands_par_300j": 0.91, "livree_jours_blackout": 0.97},
+    {"G": 2.0,  "blackouts_par_300j": 92.0,  "lignes_par_blackout": 1.58, "part_grands": 0.0099, "grands_par_300j": 0.91, "livree_jours_blackout": 0.97}
+  ]
+}
